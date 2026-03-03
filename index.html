@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snooker Score</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --baize:   #0f5132; --baize-dk:#093d25; --gold:#d4af37;
+      --bg:#121212; --surface:#1e1e1e; --surface2:#2a2a2a;
+      --text:#e0e0e0; --muted:#888; --active-border:#4caf50;
+      --red:#c0392b; --yellow:#f4d03f; --green:#27ae60;
+      --brown:#7d4a1e; --blue:#1976d2; --pink:#e91e8c; --black:#333;
+    }
+    body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; min-height:100dvh; display:flex; flex-direction:column; align-items:center; }
+    #screen-setup { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.5rem; min-height:100dvh; padding:2rem; width:100%; max-width:420px; }
+    #screen-setup h1 { font-size:2.4rem; color:var(--gold); letter-spacing:.08em; text-transform:uppercase; }
+    #screen-setup p { color:var(--muted); font-size:.9rem; text-align:center; }
+    .setup-card { background:var(--surface); border-radius:12px; padding:2rem; width:100%; display:flex; flex-direction:column; gap:1.2rem; border:1px solid #333; }
+    .player-input-group { display:flex; align-items:center; gap:.75rem; }
+    .player-dot { width:14px; height:14px; border-radius:50%; flex-shrink:0; }
+    .setup-card input { flex:1; background:var(--surface2); border:1px solid #444; border-radius:8px; color:var(--text); font-size:1rem; padding:.65rem .9rem; outline:none; transition:border-color .2s; }
+    .setup-card input:focus { border-color:var(--gold); }
+    .btn-start { background:var(--baize); color:#fff; border:none; border-radius:8px; font-size:1.1rem; font-weight:600; padding:.85rem; cursor:pointer; letter-spacing:.05em; transition:background .2s; }
+    .btn-start:hover { background:#167045; }
+    #screen-game { display:none; flex-direction:column; width:100%; max-width:520px; padding-bottom:2rem; }
+    .score-bar { display:grid; grid-template-columns:1fr 1fr; border-bottom:3px solid var(--baize); }
+    .player-panel { padding:.85rem 1.2rem; border-bottom:3px solid transparent; transition:border-color .2s,background .2s; }
+    .player-panel:first-child { border-right:1px solid #333; }
+    .player-panel.active { border-bottom-color:var(--active-border); background:rgba(76,175,80,.07); }
+    .player-panel.winner { border-bottom-color:var(--gold); background:rgba(212,175,55,.08); }
+    .panel-header { display:flex; align-items:center; gap:.5rem; margin-bottom:.25rem; }
+    .turn-arrow { color:var(--active-border); font-size:.85rem; font-weight:700; opacity:0; transition:opacity .2s; }
+    .player-panel.active .turn-arrow { opacity:1; }
+    .player-name { font-size:.9rem; font-weight:600; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .player-panel.active .player-name { color:var(--text); }
+    .player-score { font-size:2.8rem; font-weight:700; line-height:1; color:var(--gold); }
+    .player-break { display:flex; flex-wrap:wrap; align-items:center; gap:3px; min-height:18px; margin-top:.35rem; }
+    .brk-dot { width:14px; height:14px; border-radius:50%; position:relative; flex-shrink:0; box-shadow:inset -2px -2px 4px rgba(0,0,0,.45),inset 1px 1px 3px rgba(255,255,255,.18); }
+    .brk-count { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:8px; font-weight:800; color:#fff; text-shadow:0 0 3px rgba(0,0,0,.9); line-height:1; }
+    .brk-total { font-size:.75rem; font-weight:700; color:var(--active-border); margin-left:2px; }
+    .pts-bar { background:#0d2b1a; border-bottom:1px solid #0a3020; padding:.3rem 1.2rem; display:flex; justify-content:flex-end; }
+    .pts-bar span { font-size:.78rem; color:#7ab897; font-variant-numeric:tabular-nums; }
+    .status-strip { background:var(--baize-dk); padding:.6rem 1.2rem; display:flex; align-items:center; gap:.75rem; font-size:.9rem; border-bottom:1px solid #0a3020; }
+    .ball-on-dot { width:14px; height:14px; border-radius:50%; flex-shrink:0; box-shadow:0 0 0 2px rgba(255,255,255,.15); }
+    .status-text { font-weight:600; }
+    .status-sub { color:#a8d5b5; font-size:.82rem; margin-left:auto; }
+    .section { padding:.9rem 1.2rem 0; }
+    .section-label { font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:.55rem; }
+    .ball-row { display:flex; gap:.5rem; flex-wrap:wrap; }
+    .ball-btn { border:none; border-radius:10px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; padding:.6rem .4rem; min-width:58px; flex:1; transition:transform .1s,opacity .2s,box-shadow .2s; font-size:.75rem; font-weight:700; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.6); box-shadow:0 3px 0 rgba(0,0,0,.4); }
+    .ball-btn:disabled { opacity:.22; cursor:not-allowed; box-shadow:none; transform:none; }
+    .ball-btn:not(:disabled):hover { transform:translateY(-2px); box-shadow:0 5px 0 rgba(0,0,0,.4); }
+    .ball-btn:not(:disabled):active { transform:translateY(1px); box-shadow:0 1px 0 rgba(0,0,0,.4); }
+    .ball-btn .ball-icon { width:28px; height:28px; border-radius:50%; background:rgba(255,255,255,.2); box-shadow:inset -3px -3px 6px rgba(0,0,0,.35),inset 2px 2px 4px rgba(255,255,255,.2); }
+    .ball-btn .ball-label { font-size:.7rem; }
+    .ball-btn .ball-pts { font-size:.65rem; opacity:.85; }
+    #btn-red    { background:var(--red); }
+    #btn-yellow { background:#b8960a; }
+    #btn-green  { background:#1a7a45; }
+    #btn-brown  { background:var(--brown); }
+    #btn-blue   { background:#1565b0; }
+    #btn-pink   { background:#c01670; }
+    #btn-black  { background:#2c2c2c; border:1px solid #555; }
+    .red-row-wrap { display:flex; gap:.5rem; align-items:stretch; margin-bottom:.45rem; }
+    #btn-red { flex:1; min-width:unset; }
+    .btn-edit-reds { background:var(--surface2); border:1px solid #444; border-radius:10px; color:var(--muted); font-size:.8rem; padding:0 .7rem; cursor:pointer; white-space:nowrap; transition:background .15s,color .15s; display:flex; align-items:center; gap:.3rem; }
+    .btn-edit-reds:hover { background:#333; color:var(--text); }
+    .mult-row { display:flex; align-items:center; gap:.4rem; margin-bottom:.5rem; }
+    .mult-label { font-size:.75rem; color:var(--muted); white-space:nowrap; }
+    .btn-mult { flex:1; background:#2a1414; border:1px solid #5a2020; border-radius:7px; color:#e8b4b4; font-size:.8rem; font-weight:700; padding:.4rem 0; cursor:pointer; transition:background .15s,border-color .15s; }
+    .btn-mult:hover:not(:disabled) { background:#3d1a1a; }
+    .btn-mult.active { background:var(--red); border-color:#e74c3c; color:#fff; }
+    .btn-mult:disabled { opacity:.25; cursor:not-allowed; }
+    .colours-seq { display:flex; gap:4px; align-items:center; margin-bottom:.5rem; flex-wrap:wrap; }
+    .seq-dot { width:10px; height:10px; border-radius:50%; opacity:.25; transition:opacity .2s,transform .2s; }
+    .seq-dot.done    { opacity:.15; }
+    .seq-dot.current { opacity:1; transform:scale(1.4); box-shadow:0 0 6px 2px rgba(255,255,255,.3); }
+    .seq-dot.pending { opacity:.45; }
+    .action-row { display:flex; gap:.6rem; }
+    .btn-action { flex:1; background:var(--surface2); border:1px solid #444; border-radius:10px; color:var(--text); font-size:.9rem; font-weight:600; padding:.75rem .5rem; cursor:pointer; transition:background .15s,transform .1s; }
+    .btn-action:hover:not(:disabled) { background:#333; }
+    .btn-action:active:not(:disabled) { transform:scale(.97); }
+    .btn-action:disabled { opacity:.35; cursor:not-allowed; }
+    .foul-row { display:flex; align-items:center; gap:.5rem; }
+    .foul-label { font-size:.8rem; color:var(--muted); white-space:nowrap; }
+    .foul-penalty-btns { display:flex; gap:.4rem; flex:1; }
+    .btn-foul-pts { flex:1; background:#3a1a1a; border:1px solid #6b2d2d; border-radius:8px; color:#ff8a80; font-size:.85rem; font-weight:700; padding:.6rem 0; cursor:pointer; transition:background .15s,border-color .15s; }
+    .btn-foul-pts:hover:not(:disabled) { background:#5a2020; border-color:#e53935; }
+    .btn-foul-pts.recommended { background:#5a1f1f; border-color:#e53935; color:#ff5252; box-shadow:0 0 0 1px #e53935; }
+    .btn-foul-pts:disabled { opacity:.3; cursor:not-allowed; }
+    .after-foul-panel { margin-top:.65rem; background:#1a1220; border:1px solid #5b3a72; border-radius:10px; padding:.75rem .9rem; }
+    .after-foul-label { font-size:.7rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#b39ddb; margin-bottom:.55rem; }
+    .after-foul-row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+    .btn-freeball { background:#2a1a40; border:1px solid #7c5cbf; border-radius:8px; color:#ce93d8; font-size:.82rem; font-weight:700; padding:.5rem .85rem; cursor:pointer; transition:background .15s; white-space:nowrap; }
+    .btn-freeball:hover { background:#3a1e5a; }
+    .btn-freeball.active { background:#6a1b9a; border-color:#ce93d8; color:#fff; }
+    .rm-reds-group { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+    .rm-reds-label { font-size:.78rem; color:var(--muted); white-space:nowrap; }
+    .btn-rm-red { background:#2a1414; border:1px solid #6b2d2d; border-radius:7px; color:#ff8a80; font-size:.82rem; font-weight:700; padding:.4rem .65rem; cursor:pointer; transition:background .15s; }
+    .btn-rm-red:hover:not(:disabled) { background:#4a1a1a; }
+    .btn-rm-red:disabled { opacity:.25; cursor:not-allowed; }
+    .control-row { display:flex; gap:.6rem; }
+    .btn-control { flex:1; background:var(--surface); border:1px solid #383838; border-radius:10px; color:var(--text); font-size:.88rem; font-weight:600; padding:.7rem; cursor:pointer; transition:background .15s; }
+    .btn-control:hover:not(:disabled) { background:#2a2a2a; }
+    .btn-control:disabled { opacity:.3; cursor:not-allowed; }
+    .btn-undo  { color:#80cbc4; border-color:#2a4a48; }
+    .btn-reset { color:#ef9a9a; border-color:#4a2a2a; }
+    .divider { height:1px; background:#2a2a2a; margin:.8rem 1.2rem 0; }
+    .log-scroll { max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; }
+    .log-scroll::-webkit-scrollbar { width:4px; }
+    .log-scroll::-webkit-scrollbar-track { background:transparent; }
+    .log-scroll::-webkit-scrollbar-thumb { background:#444; border-radius:2px; }
+    .log-entry { display:flex; align-items:center; gap:.5rem; padding:.3rem .5rem; border-radius:6px; font-size:.8rem; color:#bbb; line-height:1.3; }
+    .log-entry:first-child { background:rgba(255,255,255,.04); }
+    .log-entry.log-foul   { color:#ff8a80; }
+    .log-entry.log-system { color:var(--gold); font-weight:600; text-align:center; justify-content:center; }
+    .log-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+    #frame-over-banner { display:none; margin:1rem 1.2rem 0; background:linear-gradient(135deg,#1a3a20,#0d2818); border:2px solid var(--gold); border-radius:12px; padding:1.2rem; text-align:center; }
+    #frame-over-banner h2 { color:var(--gold); font-size:1.4rem; margin-bottom:.3rem; }
+    #frame-over-banner p  { color:#a8d5b5; font-size:.9rem; margin-bottom:.9rem; }
+    .btn-new-frame { background:var(--baize); color:#fff; border:none; border-radius:8px; font-size:1rem; font-weight:600; padding:.65rem 1.5rem; cursor:pointer; }
+    .btn-new-frame:hover { background:#167045; }
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:200; display:flex; align-items:center; justify-content:center; padding:1.5rem; }
+    .modal-box { background:#1e1e2e; border:1px solid #444; border-radius:14px; padding:1.8rem; width:100%; max-width:320px; display:flex; flex-direction:column; gap:1rem; }
+    .modal-box h3 { color:var(--gold); font-size:1.1rem; }
+    .modal-box p  { color:var(--muted); font-size:.88rem; }
+    .modal-box input[type=number] { background:var(--surface2); border:1px solid #555; border-radius:8px; color:var(--text); font-size:1.6rem; font-weight:700; text-align:center; padding:.6rem; outline:none; width:100%; }
+    .modal-box input[type=number]:focus { border-color:var(--gold); }
+    .modal-btns { display:flex; gap:.6rem; }
+    .modal-btns button { flex:1; border-radius:8px; font-size:.9rem; font-weight:600; padding:.65rem; cursor:pointer; border:1px solid #444; background:var(--surface2); color:var(--text); transition:background .15s; }
+    .modal-btns button:hover { background:#333; }
+    .modal-btns .modal-confirm { background:var(--baize); border-color:#1a7a45; color:#fff; }
+    .modal-btns .modal-confirm:hover { background:#167045; }
+    @media (max-width:380px) {
+      .ball-btn { min-width:44px; font-size:.68rem; padding:.5rem .2rem; }
+      .ball-btn .ball-icon { width:22px; height:22px; }
+      .player-score { font-size:2.2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="screen-setup">
+  <h1>Snooker Score</h1>
+  <p>Enter player names and start the frame</p>
+  <div class="setup-card">
+    <div class="player-input-group">
+      <div class="player-dot" style="background:#c0392b"></div>
+      <input id="name1" type="text" placeholder="Player 1" maxlength="20" autocomplete="off">
+    </div>
+    <div class="player-input-group">
+      <div class="player-dot" style="background:#1976d2"></div>
+      <input id="name2" type="text" placeholder="Player 2" maxlength="20" autocomplete="off">
+    </div>
+    <button class="btn-start" onclick="startGame()">Start Frame</button>
+  </div>
+</div>
+
+<div id="screen-game">
+  <div class="score-bar">
+    <div class="player-panel" id="panel-0">
+      <div class="panel-header"><span class="turn-arrow">&#9658;</span><span class="player-name" id="pname-0">Player 1</span></div>
+      <div class="player-score" id="score-0">0</div>
+      <div class="player-break" id="break-0"></div>
+    </div>
+    <div class="player-panel" id="panel-1">
+      <div class="panel-header"><span class="turn-arrow">&#9658;</span><span class="player-name" id="pname-1">Player 2</span></div>
+      <div class="player-score" id="score-1">0</div>
+      <div class="player-break" id="break-1"></div>
+    </div>
+  </div>
+
+  <div class="pts-bar"><span id="pts-left">147 pts left on table</span></div>
+
+  <div class="status-strip">
+    <div class="ball-on-dot" id="ball-on-dot"></div>
+    <span class="status-text" id="status-text">Player 1's turn</span>
+    <span class="status-sub"  id="status-sub">Ball on: Red</span>
+  </div>
+
+  <div id="frame-over-banner">
+    <h2 id="frame-over-title">Frame Over!</h2>
+    <p  id="frame-over-sub"></p>
+    <button class="btn-new-frame" onclick="newFrame()">New Frame</button>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Pot a ball</div>
+    <div class="red-row-wrap">
+      <button class="ball-btn" id="btn-red" onclick="potBall('red')">
+        <div class="ball-icon"></div>
+        <span class="ball-label">Red</span>
+        <span class="ball-pts"><span id="reds-count">x15</span> &middot; 1 pt ea</span>
+      </button>
+      <button class="btn-edit-reds" onclick="openEditRedsModal()" title="Correct the reds count">
+        &#9998; <span id="edit-reds-label">15</span>
+      </button>
+    </div>
+    <div class="mult-row" id="mult-row">
+      <span class="mult-label">Pot how many reds:</span>
+      <button class="btn-mult active" id="mult-1" onclick="setRedMult(1)">x1</button>
+      <button class="btn-mult"        id="mult-2" onclick="setRedMult(2)">x2</button>
+      <button class="btn-mult"        id="mult-3" onclick="setRedMult(3)">x3</button>
+    </div>
+    <div class="colours-seq" id="colours-seq" style="display:none">
+      <span style="font-size:.7rem;color:var(--muted);margin-right:2px">Order:</span>
+      <div class="seq-dot" id="seq-yellow" style="background:var(--yellow)" title="Yellow"></div>
+      <div class="seq-dot" id="seq-green"  style="background:var(--green)"  title="Green"></div>
+      <div class="seq-dot" id="seq-brown"  style="background:var(--brown)"  title="Brown"></div>
+      <div class="seq-dot" id="seq-blue"   style="background:var(--blue)"   title="Blue"></div>
+      <div class="seq-dot" id="seq-pink"   style="background:var(--pink)"   title="Pink"></div>
+      <div class="seq-dot" id="seq-black"  style="background:#aaa"          title="Black"></div>
+    </div>
+    <div class="ball-row">
+      <button class="ball-btn" id="btn-yellow" onclick="potBall('yellow')"><div class="ball-icon"></div><span class="ball-label">Yellow</span><span class="ball-pts">2 pts</span></button>
+      <button class="ball-btn" id="btn-green"  onclick="potBall('green')" ><div class="ball-icon"></div><span class="ball-label">Green</span> <span class="ball-pts">3 pts</span></button>
+      <button class="ball-btn" id="btn-brown"  onclick="potBall('brown')" ><div class="ball-icon"></div><span class="ball-label">Brown</span> <span class="ball-pts">4 pts</span></button>
+      <button class="ball-btn" id="btn-blue"   onclick="potBall('blue')"  ><div class="ball-icon"></div><span class="ball-label">Blue</span>  <span class="ball-pts">5 pts</span></button>
+      <button class="ball-btn" id="btn-pink"   onclick="potBall('pink')"  ><div class="ball-icon"></div><span class="ball-label">Pink</span>  <span class="ball-pts">6 pts</span></button>
+      <button class="ball-btn" id="btn-black"  onclick="potBall('black')" ><div class="ball-icon"></div><span class="ball-label">Black</span> <span class="ball-pts">7 pts</span></button>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section">
+    <div class="section-label">Actions</div>
+    <div class="action-row" style="margin-bottom:.6rem">
+      <button class="btn-action" id="btn-miss" onclick="miss()">Miss / No Pot</button>
+    </div>
+    <div class="foul-row">
+      <span class="foul-label">Foul (pts to opp):</span>
+      <div class="foul-penalty-btns">
+        <button class="btn-foul-pts" id="fp4" onclick="foul(4)">4</button>
+        <button class="btn-foul-pts" id="fp5" onclick="foul(5)">5</button>
+        <button class="btn-foul-pts" id="fp6" onclick="foul(6)">6</button>
+        <button class="btn-foul-pts" id="fp7" onclick="foul(7)">7</button>
+      </div>
+    </div>
+    <div class="after-foul-panel" id="after-foul-panel" style="display:none">
+      <div class="after-foul-label">Incoming player options</div>
+      <div class="after-foul-row">
+        <button class="btn-freeball" id="btn-freeball" onclick="toggleFreeBall()"
+          title="Player is snookered: nominate any ball as on-ball. Next pot scores the value of the actual ball-on.">
+          Free Ball
+        </button>
+        <div class="rm-reds-group">
+          <span class="rm-reds-label">Reds off table:</span>
+          <button class="btn-rm-red" id="rm1" onclick="removeRedsFromFoul(1)">-1</button>
+          <button class="btn-rm-red" id="rm2" onclick="removeRedsFromFoul(2)">-2</button>
+          <button class="btn-rm-red" id="rm3" onclick="removeRedsFromFoul(3)">-3</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section">
+    <div class="section-label">Log</div>
+    <div class="log-scroll" id="log"></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section" style="padding-bottom:0">
+    <div class="control-row">
+      <button class="btn-control btn-undo"  id="btn-undo" onclick="undo()">&#8617; Undo</button>
+      <button class="btn-control btn-reset"              onclick="resetFrame()">&#8634; Reset</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-reds" style="display:none" onclick="modalOverlayClick(event)">
+  <div class="modal-box">
+    <h3>Reds on Table</h3>
+    <p>Correct the number of reds remaining:</p>
+    <input type="number" id="reds-edit-input" min="0" max="15" value="15"
+      onkeydown="if(event.key==='Enter')confirmEditReds()">
+    <div class="modal-btns">
+      <button onclick="closeModal()">Cancel</button>
+      <button class="modal-confirm" onclick="confirmEditReds()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const BALL_VALUES = { red:1, yellow:2, green:3, brown:4, blue:5, pink:6, black:7 };
+const BALL_COLOURS = { red:'#c0392b', yellow:'#f4d03f', green:'#27ae60', brown:'#7d4a1e', blue:'#1976d2', pink:'#e91e8c', black:'#444' };
+const COLOURS_ORDER = ['yellow','green','brown','blue','pink','black'];
+
+let state = null, history = [];
+
+function makeState(names) {
+  return {
+    playerNames: [...names], scores: [0,0], currentBreak: 0,
+    breakBalls: [], currentPlayer: 0, redsOnTable: 15,
+    phase: 'reds', ballOn: 'red', coloursIndex: 0,
+    afterFoul: false, freeBallActive: false, redMult: 1, log: []
+  };
+}
+function snapshot() { return JSON.parse(JSON.stringify(state)); }
+
+/* ── GAME ACTIONS ── */
+
+function potBall(ball) {
+  if (!state || state.phase === 'over') return;
+  const isFree = state.freeBallActive;
+
+  if (!isFree) {
+    if (ball === 'red') {
+      if (state.phase !== 'reds' || state.ballOn !== 'red') return;
+    } else {
+      if (state.ballOn === 'red') return;
+      if (state.ballOn !== 'colour') {
+        const exp = (state.phase === 'black_respot') ? 'black' : COLOURS_ORDER[state.coloursIndex];
+        if (ball !== exp) return;
+      }
+    }
+  }
+
+  history.push(snapshot());
+  const cp = state.currentPlayer;
+
+  let pts, redsRemoved = 0;
+  if (ball === 'red' && !isFree) {
+    redsRemoved = Math.min(state.redMult, state.redsOnTable);
+    pts = redsRemoved;
+  } else if (isFree) {
+    pts = (state.ballOn === 'red') ? 1
+        : (state.ballOn === 'colour') ? 4
+        : BALL_VALUES[state.ballOn];
+    if (state.ballOn === 'red') redsRemoved = (ball === 'red') ? 1 : 0;
+  } else {
+    pts = BALL_VALUES[ball];
+  }
+
+  state.scores[cp] += pts;
+  state.currentBreak += pts;
+
+  if (ball === 'red' && !isFree) {
+    for (let i = 0; i < redsRemoved; i++) state.breakBalls.push('red');
+  } else {
+    state.breakBalls.push(ball);
+  }
+
+  const suffix = isFree ? ' (free ball)' : (redsRemoved > 1 ? ' x'+redsRemoved : '');
+  addLog(cp, 'Potted '+cap(ball)+suffix, '+'+pts, ball, false);
+
+  const wasFree = isFree;
+  state.afterFoul = false; state.freeBallActive = false;
+
+  if (ball === 'red' && !wasFree) {
+    state.redsOnTable -= redsRemoved; state.redMult = 1; state.ballOn = 'colour';
+  } else if (wasFree && state.ballOn === 'red') {
+    state.redsOnTable -= redsRemoved; state.redMult = 1; state.ballOn = 'colour';
+  } else {
+    if (state.phase === 'reds') {
+      if (state.redsOnTable > 0) { state.ballOn = 'red'; }
+      else { state.phase = 'colours'; state.coloursIndex = 0; state.ballOn = COLOURS_ORDER[0]; }
+    } else if (state.phase === 'colours') {
+      if (!wasFree) {
+        state.coloursIndex++;
+        if (state.coloursIndex >= COLOURS_ORDER.length) checkFrameEnd();
+        else state.ballOn = COLOURS_ORDER[state.coloursIndex];
+      }
+      // wasFree: nominated ball is respotted; the actual ball-on is still on table,
+      // so coloursIndex and ballOn stay unchanged.
+    } else if (state.phase === 'black_respot') {
+      checkFrameEnd();
+    }
+  }
+  render();
+}
+
+function miss() {
+  if (!state || state.phase === 'over') return;
+  history.push(snapshot());
+  addLog(state.currentPlayer, 'Missed / no pot', '', null, false);
+  // FIX: after red potted then missed colour, incoming player is on RED not colour
+  if (state.phase === 'reds' && state.ballOn === 'colour') state.ballOn = 'red';
+  if (state.phase === 'reds' && state.redsOnTable === 0) {
+    state.phase = 'colours'; state.coloursIndex = 0; state.ballOn = COLOURS_ORDER[0];
+  }
+  state.afterFoul = false; state.freeBallActive = false;
+  endTurn(); render();
+}
+
+function foul(penalty) {
+  if (!state || state.phase === 'over') return;
+  history.push(snapshot());
+  const cp = state.currentPlayer, opp = 1 - cp;
+  state.scores[opp] += penalty;
+  addLog(cp, 'Fouled', '+'+penalty+' to '+state.playerNames[opp], null, true);
+  // FIX: same as miss — incoming player returns to RED if a red was already potted
+  if (state.phase === 'reds' && state.ballOn === 'colour') state.ballOn = 'red';
+  if (state.phase === 'reds' && state.redsOnTable === 0) {
+    state.phase = 'colours'; state.coloursIndex = 0; state.ballOn = COLOURS_ORDER[0];
+  }
+  state.freeBallActive = false;
+  if (state.phase === 'black_respot') { checkFrameEnd(); }
+  else { endTurn(); state.afterFoul = true; }
+  render();
+}
+
+function endTurn() {
+  state.currentBreak = 0; state.breakBalls = []; state.redMult = 1;
+  state.currentPlayer = 1 - state.currentPlayer;
+}
+
+function checkFrameEnd() {
+  if (state.scores[0] === state.scores[1]) {
+    state.phase = 'black_respot'; state.ballOn = 'black'; state.coloursIndex = 5;
+    state.currentBreak = 0; state.breakBalls = [];
+    state.currentPlayer = 1 - state.currentPlayer;
+    addLog(-1, 'Scores level - black respotted! '+state.playerNames[state.currentPlayer]+' to play', '', 'black', false, true);
+  } else { state.phase = 'over'; }
+}
+
+function toggleFreeBall() {
+  if (!state || !state.afterFoul) return;
+  state.freeBallActive = !state.freeBallActive; render();
+}
+
+function removeRedsFromFoul(n) {
+  if (!state || state.phase === 'over' || state.redsOnTable < 1) return;
+  history.push(snapshot());
+  const removed = Math.min(n, state.redsOnTable);
+  state.redsOnTable -= removed;
+  if (state.redsOnTable === 0 && state.phase === 'reds' && state.ballOn === 'red') {
+    state.phase = 'colours'; state.coloursIndex = 0; state.ballOn = COLOURS_ORDER[0];
+  }
+  addLog(-1, removed+' red'+(removed>1?'s':'')+' removed from table (foul)', '', 'red', false, true);
+  render();
+}
+
+function setRedMult(n) {
+  if (!state || state.phase === 'over') return;
+  state.redMult = n; render();
+}
+
+function openEditRedsModal() {
+  if (!state || state.phase === 'over') return;
+  document.getElementById('reds-edit-input').value = state.redsOnTable;
+  document.getElementById('reds-edit-input').style.borderColor = '';
+  document.getElementById('modal-reds').style.display = 'flex';
+  setTimeout(() => { const i = document.getElementById('reds-edit-input'); i.focus(); i.select(); }, 50);
+}
+
+function confirmEditReds() {
+  const val = parseInt(document.getElementById('reds-edit-input').value, 10);
+  if (isNaN(val) || val < 0 || val > 15) {
+    document.getElementById('reds-edit-input').style.borderColor = '#e53935'; return;
+  }
+  history.push(snapshot());
+  const old = state.redsOnTable; state.redsOnTable = val;
+  if (val === 0 && state.phase === 'reds') {
+    if (state.ballOn === 'red') {
+      state.phase = 'colours'; state.coloursIndex = 0; state.ballOn = COLOURS_ORDER[0];
+    }
+    // If ballOn === 'colour', the player still completes their colour shot;
+    // the transition to colours phase will happen in potBall (on pot) or
+    // miss()/foul() (on failure) via the redsOnTable === 0 guard.
+  }
+  addLog(-1, 'Reds corrected: '+old+' to '+val, '', 'red', false, true);
+  closeModal(); render();
+}
+
+function closeModal() { document.getElementById('modal-reds').style.display = 'none'; }
+function modalOverlayClick(e) { if (e.target === document.getElementById('modal-reds')) closeModal(); }
+
+function undo() { if (!history.length) return; state = history.pop(); render(); }
+
+function resetFrame() {
+  if (!confirm('Reset the frame? All scores and history will be lost.')) return;
+  history = []; showSetup();
+}
+
+function newFrame() { history = []; state = makeState(state.playerNames); render(); }
+
+/* ── LOG ── */
+function addLog(player, action, detail, ball, isFoul, isSystem = false) {
+  state.log.unshift({ player, action, detail, ball, isFoul, isSystem });
+  if (state.log.length > 50) state.log.pop();
+}
+
+/* ── HELPERS ── */
+function pointsOnTable() {
+  if (!state || state.phase === 'over') return 0;
+  if (state.phase === 'black_respot') return 7;
+  if (state.phase === 'colours') {
+    let t = 0;
+    for (let i = state.coloursIndex; i < COLOURS_ORDER.length; i++) t += BALL_VALUES[COLOURS_ORDER[i]];
+    return t;
+  }
+  const fc = 2+3+4+5+6+7;
+  return (state.ballOn === 'red') ? state.redsOnTable*8+fc : 7+state.redsOnTable*8+fc;
+}
+
+function recommendedFoulPenalty() {
+  if (!state) return 4;
+  if (state.ballOn === 'red' || state.ballOn === 'colour') return 4;
+  return Math.max(4, BALL_VALUES[state.ballOn]);
+}
+
+function isColourEnabled(colour) {
+  if (!state || state.phase === 'over') return false;
+  if (state.freeBallActive) return true;
+  if (state.ballOn === 'colour') return true;
+  if (state.phase === 'colours')      return COLOURS_ORDER[state.coloursIndex] === colour;
+  if (state.phase === 'black_respot') return colour === 'black';
+  return false;
+}
+
+function ballOnDotColour() {
+  if (!state || state.phase === 'over') return '#888';
+  if (state.ballOn === 'colour') return 'conic-gradient(#c0392b 0deg 51deg,#f4d03f 51deg 103deg,#27ae60 103deg 154deg,#1976d2 154deg 206deg,#e91e8c 206deg 257deg,#333 257deg 360deg)';
+  return BALL_COLOURS[state.ballOn] || '#888';
+}
+
+function ballOnLabel() {
+  if (!state) return '';
+  if (state.ballOn === 'colour') return 'Any Colour';
+  return cap(state.ballOn);
+}
+
+function cap(s) { return s ? s.charAt(0).toUpperCase()+s.slice(1) : ''; }
+
+/* ── RENDER ── */
+function render() {
+  if (!state) return;
+  const cp = state.currentPlayer, gameOver = state.phase === 'over', respot = state.phase === 'black_respot';
+
+  for (const i of [0,1]) {
+    document.getElementById('score-'+i).textContent = state.scores[i];
+    document.getElementById('pname-'+i).textContent = state.playerNames[i];
+    document.getElementById('panel-'+i).classList.toggle('active', !gameOver && cp === i);
+    document.getElementById('panel-'+i).classList.toggle('winner', gameOver && state.scores[i] > state.scores[1-i]);
+  }
+
+  renderBreakBalls();
+
+  document.getElementById('pts-left').textContent = pointsOnTable()+' pts left on table';
+  document.getElementById('ball-on-dot').style.background = ballOnDotColour();
+
+  if (gameOver) {
+    const w = state.scores[0] > state.scores[1] ? 0 : 1;
+    document.getElementById('status-text').textContent = state.playerNames[w]+' wins the frame!';
+    document.getElementById('status-sub').textContent  = state.scores[0]+' - '+state.scores[1];
+  } else if (respot) {
+    document.getElementById('status-text').textContent = 'Black respotted!';
+    document.getElementById('status-sub').textContent  = state.playerNames[cp]+"'s turn · Ball on: Black";
+  } else {
+    document.getElementById('status-text').textContent = state.playerNames[cp]+"'s turn";
+    document.getElementById('status-sub').textContent  = 'Ball on: '+ballOnLabel();
+  }
+
+  document.getElementById('reds-count').textContent     = 'x'+state.redsOnTable;
+  document.getElementById('edit-reds-label').textContent = state.redsOnTable;
+
+  const redOk = !gameOver && state.phase === 'reds' && state.ballOn === 'red' && state.redsOnTable > 0;
+  document.getElementById('btn-red').disabled = !redOk;
+  document.getElementById('mult-row').style.display = (redOk && !gameOver) ? '' : 'none';
+  for (const n of [1,2,3]) {
+    const b = document.getElementById('mult-'+n);
+    b.classList.toggle('active', state.redMult === n);
+    b.disabled = state.redsOnTable < n;
+  }
+
+  for (const c of COLOURS_ORDER) document.getElementById('btn-'+c).disabled = !isColourEnabled(c);
+
+  const seqEl = document.getElementById('colours-seq');
+  if (state.phase === 'colours' || state.phase === 'black_respot') {
+    seqEl.style.display = 'flex';
+    for (let i = 0; i < COLOURS_ORDER.length; i++) {
+      const dot = document.getElementById('seq-'+COLOURS_ORDER[i]);
+      dot.className = 'seq-dot '+(i < state.coloursIndex ? 'done' : i === state.coloursIndex ? 'current' : 'pending');
+    }
+  } else { seqEl.style.display = 'none'; }
+
+  const rec = recommendedFoulPenalty();
+  for (const pts of [4,5,6,7]) {
+    const b = document.getElementById('fp'+pts);
+    b.disabled = gameOver;
+    b.classList.toggle('recommended', pts === rec);
+  }
+
+  document.getElementById('btn-miss').disabled = gameOver;
+
+  const afp = document.getElementById('after-foul-panel');
+  afp.style.display = (state.afterFoul && !gameOver) ? '' : 'none';
+  if (state.afterFoul) {
+    const fb = document.getElementById('btn-freeball');
+    fb.classList.toggle('active', state.freeBallActive);
+    fb.textContent = state.freeBallActive ? '● Free Ball (active)' : 'Free Ball';
+    document.getElementById('rm1').disabled = state.redsOnTable < 1;
+    document.getElementById('rm2').disabled = state.redsOnTable < 2;
+    document.getElementById('rm3').disabled = state.redsOnTable < 3;
+  }
+
+  document.getElementById('btn-undo').disabled = !history.length;
+
+  const banner = document.getElementById('frame-over-banner');
+  if (gameOver) {
+    banner.style.display = '';
+    const w = state.scores[0] > state.scores[1] ? 0 : 1;
+    document.getElementById('frame-over-title').textContent = state.playerNames[w]+' wins!';
+    document.getElementById('frame-over-sub').textContent   = 'Final score: '+state.scores[0]+' - '+state.scores[1];
+  } else { banner.style.display = 'none'; }
+
+  renderLog();
+}
+
+function renderBreakBalls() {
+  const cp = state.currentPlayer, balls = state.breakBalls;
+  for (const i of [0,1]) {
+    const el = document.getElementById('break-'+i);
+    el.innerHTML = '';
+    if (i !== cp || !balls.length || state.phase === 'over') continue;
+    // Run-length encode consecutive same balls
+    const groups = [];
+    for (const ball of balls) {
+      const last = groups[groups.length-1];
+      if (last && last.ball === ball) last.count++;
+      else groups.push({ ball, count:1 });
+    }
+    for (const g of groups) {
+      const dot = document.createElement('div');
+      dot.className = 'brk-dot';
+      dot.style.background = BALL_COLOURS[g.ball] || '#888';
+      if (g.count > 1) {
+        const cnt = document.createElement('span');
+        cnt.className = 'brk-count'; cnt.textContent = g.count;
+        dot.appendChild(cnt);
+      }
+      el.appendChild(dot);
+    }
+    if (state.currentBreak > 0) {
+      const tot = document.createElement('span');
+      tot.className = 'brk-total'; tot.textContent = state.currentBreak;
+      el.appendChild(tot);
+    }
+  }
+}
+
+function renderLog() {
+  const logEl = document.getElementById('log');
+  logEl.innerHTML = '';
+  if (!state || !state.log.length) {
+    logEl.innerHTML = '<div class="log-entry" style="color:var(--muted);font-style:italic">No actions yet</div>';
+    return;
+  }
+  for (const e of state.log) {
+    const div = document.createElement('div');
+    div.className = 'log-entry'+(e.isFoul?' log-foul':'')+(e.isSystem?' log-system':'');
+    if (e.ball && !e.isSystem) {
+      const dot = document.createElement('div');
+      dot.className = 'log-dot'; dot.style.background = BALL_COLOURS[e.ball]||'#888';
+      div.appendChild(dot);
+    }
+    const name = (e.player >= 0) ? state.playerNames[e.player] : null;
+    const txt  = e.isSystem ? e.action : !name ? e.action : e.detail ? name+': '+e.action+' - '+e.detail : name+': '+e.action;
+    div.appendChild(document.createTextNode(txt));
+    logEl.appendChild(div);
+  }
+}
+
+/* ── SCREEN MANAGEMENT ── */
+function startGame() {
+  const n1 = document.getElementById('name1').value.trim() || 'Player 1';
+  const n2 = document.getElementById('name2').value.trim() || 'Player 2';
+  state = makeState([n1,n2]); history = [];
+  document.getElementById('screen-setup').style.display = 'none';
+  document.getElementById('screen-game').style.display  = 'flex';
+  render();
+}
+function showSetup() {
+  document.getElementById('screen-game').style.display  = 'none';
+  document.getElementById('screen-setup').style.display = '';
+}
+
+document.getElementById('name1').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('name2').focus(); });
+document.getElementById('name2').addEventListener('keydown', e => { if(e.key==='Enter') startGame(); });
+</script>
+</body>
+</html>
